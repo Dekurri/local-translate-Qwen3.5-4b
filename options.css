@@ -1,0 +1,24 @@
+:root{color-scheme:light dark;--page:#f4f6f9;--card:#fff;--ink:#20242c;--soft:#69707d;--line:#d5dae2;--blue:#2f6fbe;--ok:#1c844e;--bad:#c4342e}
+@media (prefers-color-scheme:dark){:root{--page:#1c1c1e;--card:#2c2c2e;--ink:#f2f2f7;--soft:#aeaeb2;--line:#48484a;--blue:#5b9be6;--ok:#5fcf93;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;padding:32px 16px;background:var(--page);color:var(--ink);font:15px/1.6 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif}
+main{max-width:520px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:0 0 10px}
+form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.pick{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;cursor:pointer}
+.pick:has(:checked){border-color:var(--blue)}
+.pick input{margin:6px 0 0;accent-color:var(--blue)}
+small{display:block;color:var(--soft);font-size:13px}
+fieldset{border:0;padding:0;margin:16px 0}
+fieldset label{display:block;margin-bottom:12px}
+fieldset input{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit}
+p{margin:8px 0;color:var(--soft);font-size:13px}
+a{color:var(--blue)}
+code{display:block;padding:8px 10px;border-radius:8px;background:var(--page);font-family:Consolas,monospace}
+button{padding:9px 20px;border:0;border-radius:8px;background:#2f6fbe;color:#fff;font:inherit;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+output{display:block;margin-top:12px;min-height:1.6em;overflow-wrap:anywhere}
+output.ok{color:var(--ok)}output.bad{color:var(--bad)}
+[hidden]{display:none}

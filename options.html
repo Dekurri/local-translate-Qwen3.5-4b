@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>划词翻译 · 设置</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<main>
+  <header><img src="icons/icon128.png" alt="" width="44" height="44"><h1>划词翻译</h1></header>
+
+  <form id="form" autocomplete="off">
+    <h2>用什么翻译</h2>
+    <label class="pick"><input type="radio" name="way" value="online"><span><b>在线 API</b><small>填自己的接口和 Key，不用装别的东西</small></span></label>
+    <label class="pick"><input type="radio" name="way" value="local"><span><b>本机 Qwen</b><small>不联网、免费，要先装 Ollama</small></span></label>
+
+    <fieldset id="online">
+      <label>接口地址<input id="url" type="text" inputmode="url" placeholder="https://api.deepseek.com/v1" spellcheck="false"></label>
+      <label>模型名<input id="model" type="text" placeholder="照服务商文档里的写法填" spellcheck="false"></label>
+      <label>Key<input id="key" type="password" autocomplete="new-password" spellcheck="false"></label>
+      <p>支持 OpenAI 兼容接口，地址一般填到 /v1 为止。</p>
+      <p>开着时，在网页和 PDF 里选中外文就会自动发给这个接口。选到聊天、邮件这类内容也会发，介意的话先点工具栏图标关掉。</p>
+      <p>Key 存在这个 Chrome 的插件数据里，没有加密，只会发给上面填的地址。</p>
+    </fieldset>
+    <fieldset id="local">
+      <p>安装 <a href="https://ollama.com" target="_blank" rel="noreferrer">Ollama</a>，再打开命令提示符，运行：</p>
+      <code>ollama pull qwen3.5:4b</code>
+      <p>文字只在这台电脑上处理，不会发到网上。</p>
+    </fieldset>
+
+    <button type="submit">保存并测试</button>
+    <output id="state" for="form"></output>
+  </form>
+</main>
+<script src="options.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-importScripts("math/temml.min.js", "math/parts.js");
+importScripts("math/temml.min.js", "math/parts.js", "online.js");
 
 const OLLAMA = "http://127.0.0.1:11434";
 // 从上往下挑第一个已安装的模型
@@ -41,6 +41,9 @@ async function syncPdfRules(enabled) {
   });
 }
 
+// 翻译框里点了“打开设置”
+chrome.runtime.onMessage.addListener(({ openSettings }) => { if (openSettings) chrome.runtime.openOptionsPage(); });
+
 // 阅读页打不开某个 PDF 时，在这个标签页里改用 Chrome 自带的阅读器
 chrome.runtime.onMessage.addListener(({ openNative: url }, sender) => {
   if (!url || !sender.tab || !sender.url?.startsWith(VIEWER)) return;
@@ -55,10 +58,13 @@ async function showState() {
   const { enabled = true } = await chrome.storage.local.get("enabled");
   await chrome.action.setBadgeText({ text: enabled ? "" : "关" });
   await chrome.action.setBadgeBackgroundColor({ color: "#777777" });
-  await chrome.action.setTitle({ title: enabled ? "本机划词翻译：已开启（点一下关闭）" : "本机划词翻译：已关闭（点一下开启）" });
+  await chrome.action.setTitle({ title: enabled ? "划词翻译：已开启（点一下关闭，右键可设置）" : "划词翻译：已关闭（点一下开启，右键可设置）" });
   await syncPdfRules(enabled);
 }
-chrome.runtime.onInstalled.addListener(showState);
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  showState();
+  if (reason === "install") chrome.runtime.openOptionsPage(); // 第一次装好，先选用哪种方式翻译
+});
 chrome.runtime.onStartup.addListener(showState);
 chrome.action.onClicked.addListener(async () => {
   const { enabled = true } = await chrome.storage.local.get("enabled");
@@ -74,29 +80,46 @@ async function pickModel(signal) {
 }
 
 // 一段一段翻：段落不会乱，公式图也能放回原位
-async function translate(blocks, send, signal) {
-  await ruleReady;
-  let model;
-  try { model = await pickModel(signal); }
-  catch (e) {
-    if (signal.aborted) return;
-    return send({ error: "Ollama 没有打开。从开始菜单打开它，再划一次。" });
+async function translate(blocks, api, send, signal) {
+  let ask;
+  if (api.online) ask = (messages, onText) => askOnline(api, messages, onText, signal);
+  else {
+    await ruleReady;
+    let model;
+    try { model = await pickModel(signal); }
+    catch (e) {
+      if (signal.aborted) return;
+      return send({ error: "Ollama 没有打开。从开始菜单打开它，再划一次；不想装 Ollama，可以改用在线 API。", setup: true });
+    }
+    if (!model) return send({ error: "还没装翻译用的模型。在 cmd 里运行：ollama run qwen3.5:4b，或者改用在线 API。", setup: true });
+    ask = (messages, onText) => askOllama(model, messages, onText, signal);
   }
-  if (!model) return send({ error: "还没装翻译用的模型。在 cmd 里运行：ollama run qwen3.5:4b" });
 
   let before = null; // 带上前一段，让用词前后一致
   for (const [n, text] of blocks.entries()) {
-    const out = await translateOne(model, text, before, (m) => send({ ...m, n }), signal);
+    const out = await translateOne(ask, text, before, (m) => send({ ...m, n }));
     if (!out) return;
     before = { text, out };
   }
   send({ end: true });
 }
 
-async function translateOne(model, text, before, send, signal) {
+async function translateOne(chat, text, before, send) {
   const prompt = await promptReady, ask = prompt.at(-1);
   const fill = (t) => ({ ...ask, content: ask.content.replace("{text}", () => t) });
   const messages = [...prompt.slice(0, -1), ...(before ? [fill(before.text), { role: "assistant", content: before.out }] : []), fill(text)];
+  let out;
+  try { out = (await chat(messages, (t) => send({ parts: toParts(t.trim(), false) }))).trim(); }
+  catch (e) {
+    if (!(e instanceof Trouble)) throw e;
+    return void send({ error: e.message, setup: e.setup });
+  }
+  if (!out) return void send({ error: "模型没有给出译文，再划一次试试。" });
+  send({ parts: toParts(out), done: true });
+  return out;
+}
+
+async function askOllama(model, messages, onText, signal) {
   const r = await fetch(OLLAMA + "/api/chat", {
     method: "POST", signal,
     headers: { "Content-Type": "application/json" },
@@ -106,27 +129,14 @@ async function translateOne(model, text, before, send, signal) {
       messages,
     }),
   });
-  if (!r.ok) return void send({ error: "模型出错了（" + r.status + "）。可以退出 Ollama 再打开试试。" });
-
-  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buf = "", out = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += value;
-    const lines = buf.split("\n");
-    buf = lines.pop();
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const j = JSON.parse(line);
-      if (j.error) return void send({ error: "模型出错了：" + j.error });
-      out += j.message?.content || "";
-      send({ parts: toParts(out.trim(), false) });
-    }
+  if (!r.ok) throw new Trouble("模型出错了（" + r.status + "）。可以退出 Ollama 再打开试试。");
+  let out = "";
+  for await (const line of linesOf(r)) {
+    const j = JSON.parse(line);
+    if (j.error) throw new Trouble("模型出错了：" + j.error);
+    out += j.message?.content || "";
+    onText(out);
   }
-  out = out.trim();
-  if (!out) return void send({ error: "模型没有给出译文，再划一次试试。" });
-  send({ parts: toParts(out), done: true });
   return out;
 }
 
@@ -134,12 +144,17 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "translate") return;
   const ctl = new AbortController();
   // 第一次加载模型可能要几十秒，定时报个信，免得浏览器把后台关掉
-  const beat = setInterval(() => port.postMessage({ waiting: true }), 5000);
+  let waiting = "正在把模型叫醒，第一次会慢一些…";
+  const beat = setInterval(() => port.postMessage({ waiting }), 5000);
   const stop = () => { clearInterval(beat); ctl.abort(); };
   port.onDisconnect.addListener(stop); // 取消选中就停止翻译，不白占显卡
   port.onMessage.addListener(async ({ blocks }) => {
     const send = (m) => { if (!ctl.signal.aborted) port.postMessage(m); };
-    try { await translate(blocks, send, ctl.signal); }
+    try {
+      const api = await loadApi();
+      if (api.online) waiting = "在线接口还没回应，再等等…";
+      await translate(blocks, api, send, ctl.signal);
+    }
     catch (e) { send({ error: "翻译中断了，再划一次试试。" }); }
     clearInterval(beat);
   });

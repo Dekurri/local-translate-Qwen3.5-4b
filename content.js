@@ -9,6 +9,7 @@
   chrome.storage.local.get("enabled").then((s) => { enabled = s.enabled !== false; });
   chrome.storage.onChanged.addListener((c) => {
     if (c.enabled) { enabled = c.enabled.newValue !== false; if (!enabled) hide(); }
+    if (c.api) cache.clear(); // 换了翻译的模型，旧译文不再用
   });
 
   function build() {
@@ -28,8 +29,9 @@
       .h{font-weight:600;font-size:1.08em}
       .f{margin:.2em 0 .9em}
       math{font-family:"Cambria Math",math;font-size:1.08em}
+      .go{all:unset;display:block;margin-top:6px;color:#2f6fbe;cursor:pointer}.go:hover{text-decoration:underline}
       .box.note{color:#6e6e73}
-      @media (prefers-color-scheme:dark){.box{background:#2c2c2e;color:#f2f2f7;border-color:rgba(255,255,255,.12)}.box.note{color:#aeaeb2}}`;
+      @media (prefers-color-scheme:dark){.box{background:#2c2c2e;color:#f2f2f7;border-color:rgba(255,255,255,.12)}.box.note{color:#aeaeb2}.go{color:#8ab8f5}}`;
     box = document.createElement("div");
     box.className = "box";
     box.setAttribute("role", "status");
@@ -119,6 +121,16 @@
     place();
   }
 
+  // 出错的原因，要改设置才能解决的，下面给个入口
+  function trouble({ error, setup }) {
+    if (!setup) return show(error, true);
+    const go = document.createElement("button");
+    go.className = "go";
+    go.textContent = "打开设置";
+    go.addEventListener("click", () => { chrome.runtime.sendMessage({ openSettings: true }); hide(); });
+    show([error, go], true);
+  }
+
   function hide() {
     clearTimeout(timer);
     current = ""; range = null;
@@ -165,9 +177,9 @@
     let got = false;
     p.onMessage.addListener((m) => {
       if (port !== p) return;
-      if (m.waiting) { if (!got && Date.now() - started > 4000) show("正在把模型叫醒，第一次会慢一些…", true); return; }
+      if (m.waiting) { if (!got && Date.now() - started > 4000) show(m.waiting, true); return; }
       got = true;
-      if (m.error) return show(m.error, true);
+      if (m.error) return trouble(m);
       if (m.end) { port = null; return p.disconnect(); }
       const b = todo[m.n];
       b.parts = m.parts;
