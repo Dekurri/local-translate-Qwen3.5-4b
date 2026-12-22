@@ -58,7 +58,7 @@ async function showState() {
   const { enabled = true } = await chrome.storage.local.get("enabled");
   await chrome.action.setBadgeText({ text: enabled ? "" : "关" });
   await chrome.action.setBadgeBackgroundColor({ color: "#777777" });
-  await chrome.action.setTitle({ title: enabled ? "划词翻译：已开启（点一下关闭，右键可设置）" : "划词翻译：已关闭（点一下开启，右键可设置）" });
+  await chrome.action.setTitle({ title: enabled ? "划词翻译：已开启" : "划词翻译：已关闭" });
   await syncPdfRules(enabled);
 }
 chrome.runtime.onInstalled.addListener(({ reason }) => {
@@ -66,11 +66,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === "install") chrome.runtime.openOptionsPage(); // 第一次装好，先选用哪种方式翻译
 });
 chrome.runtime.onStartup.addListener(showState);
-chrome.action.onClicked.addListener(async () => {
-  const { enabled = true } = await chrome.storage.local.get("enabled");
-  await chrome.storage.local.set({ enabled: !enabled });
-  await showState();
-});
+chrome.storage.onChanged.addListener((c) => { if (c.enabled) showState(); }); // 在小面板里点了开关
 
 async function pickModel(signal) {
   const r = await fetch(OLLAMA + "/api/tags", { signal });

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "划词翻译",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "划中外文，上方自动显示中文。可以用自己的在线 API，也可以用本机的 Qwen（不联网）。",
   "minimum_chrome_version": "128",
   "permissions": [
@@ -15,7 +15,8 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "划词翻译：已开启（点一下关闭，右键可设置）",
+    "default_title": "划词翻译",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "20": "icons/icon20.png",
