@@ -130,12 +130,15 @@
     const a = document.activeElement;
     return a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
   };
-  // 没有外文字母，或者主要是中文，就不打扰
+  // 没有外文，或者是夹着英文名字、型号的中文，就不打扰
   function foreign(t) {
-    const kana = (t.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []).length;
+    if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t)) return true;
     const han = (t.match(/\p{Script=Han}/gu) || []).length;
-    const other = (t.match(/\p{L}/gu) || []).length - han;
-    return kana > 0 || (other > 1 && other > han * 2);
+    if (!han) return (t.match(/\p{L}/gu) || []).length > 1;
+    // 夹着汉字时只数普通单词：MacBook、GPU、M1 这类带大写或数字的不算
+    const words = t.replace(/\p{Script=Han}+/gu, " ").split(/[\s\p{Ps}\p{Pe}\p{Pi}\p{Pf}，。、；：！？,;:!?"]+/u)
+      .filter((w) => /^[\p{Ll}\p{Lo}'’-]+\.?$/u.test(w) && /\p{L}/u.test(w)).length;
+    return words > 2 && words > han;
   }
 
   function check() {

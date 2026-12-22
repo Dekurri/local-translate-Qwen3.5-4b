@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "本机划词翻译",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "划中外文，上方自动显示中文。翻译由你电脑上的 Qwen 完成，不联网。",
   "minimum_chrome_version": "128",
   "permissions": [
