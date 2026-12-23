@@ -38,7 +38,11 @@
 ## 文件
 
 - `online.js`：在线接口；`background.js`：本机 Qwen 和 PDF 转接；`content.js`：划词和翻译框；`popup.*`：点图标弹出的小面板；`options.*`：设置页；`prompt.json`：翻译指令
-- `.github/`：推送 `v` 开头的标签时，GitHub 自动打包并发布。标签要和 `manifest.json` 里的版本一致
+- `pack.py`、`dist/`：运行 `python3 pack.py` 打成 `huaci-translate.zip`。仓库里只有简单图标；本机有 `skin/icons` 文件夹（不上传）时，会换成里面的图
+
+## 致谢
+
+安装包里的图标，形象来自 **B 站 @小伙伴Ko**，感谢！形象版权归作者所有，不在 MIT 授权范围内，请不要拿去另用。仓库里不放这些图。
 
 ## 协议
 
@@ -46,4 +50,3 @@
 
 - `pdf/`：[PDF.js](https://github.com/mozilla/pdf.js) 6.5.438，Apache-2.0，删减了部分文件，并修改了 `web/viewer.html`；其中的字体等资源见各自的 LICENSE 文件。`web/boot.js` 和 `web/pdf-blocks.js` 是本项目的代码
 - `math/temml.min.js`：[Temml](https://github.com/ronkok/Temml) 0.14.1，MIT，见 `math/LICENSE`
-- `icons/`：图标里的角色形象版权归原作者
