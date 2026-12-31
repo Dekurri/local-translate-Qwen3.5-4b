@@ -4,8 +4,8 @@ Chrome 插件：选中外文，上方自动弹出中文。网页和 PDF 都能�
 
 ## 快速使用
 
-1. 在 [Releases](https://github.com/Dekurri/local-translate-Qwen3.5-4b/releases) 下载 `huaci-translate.zip`，解压到一个不会删的地方。
-2. 在 Chrome 打开 `chrome://extensions`，开启右上角的“开发者模式”，点“加载已解压的扩展程序”，选解压出来的 `huaci-translate` 文件夹。
+1. 点这个页面上绿色的 **Code** → **Download ZIP**，解压到一个不会删的地方。
+2. 在 Chrome 打开 `chrome://extensions`，开启右上角的“开发者模式”，点“加载已解压的扩展程序”，选解压出来的、里面有 `manifest.json` 的那个文件夹。
 3. 在自动打开的设置页里选一种方式，点“保存并测试”：
    - **在线 API**：填接口地址、模型名和 Key。什么都不用装。
    - **本机 Qwen**：装好 [Ollama](https://ollama.com)，运行 `ollama pull qwen3.5:4b`。不联网、免费。
@@ -21,7 +21,7 @@ Chrome 插件：选中外文，上方自动弹出中文。网页和 PDF 都能�
 
 ## 完整文档
 
-都在[详细说明](详细说明.md)里：[怎么划词](详细说明.md#划词) · [PDF 和公式](详细说明.md#pdf) · [在线 API 怎么填](详细说明.md#在线-api) · [怎么更新](详细说明.md#更新) · [常见问题](详细说明.md#常见问题) · [自己打包](详细说明.md#打包)
+都在[详细说明](详细说明.md)里：[怎么划词](详细说明.md#划词) · [PDF 和公式](详细说明.md#pdf) · [在线 API 怎么填](详细说明.md#在线-api) · [怎么更新](详细说明.md#更新) · [常见问题](详细说明.md#常见问题)
 
 ## 致谢
 
