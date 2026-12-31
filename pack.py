@@ -6,7 +6,7 @@ version = json.load(open("manifest.json", encoding="utf-8"))["version"]
 
 files = subprocess.run(["git", "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8").split("\0")
 files = [f for f in files if f and not re.match(r"\.git|[^/]+\.md$|pack\.py$", f)]
-KNOWN = re.compile(r"(icons|math|pdf|dist)/|(manifest|prompt)\.json$|(background|content|online|options)\.js$|popup\.js$|(options|popup)\.(html|css)$|LICENSE$")
+KNOWN = re.compile(r"(icons|math|pdf|dist)/|(manifest|prompt|prompt-table)\.json$|(background|content|online|options|table)\.js$|popup\.js$|(options|popup)\.(html|css)$|LICENSE$")
 odd = [f for f in files if not KNOWN.match(f)]
 if odd:
     sys.exit(f"没见过的文件，先确认能不能发布：{odd}")

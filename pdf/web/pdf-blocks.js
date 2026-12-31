@@ -1,4 +1,4 @@
-// PDF 里只有一个个散开的文字块，没有段落。这里按位置和字号把选中的内容还原成：标题、段落、单独成行的公式。
+// PDF 里只有一个个散开的文字块，没有段落。这里按位置和字号把选中的内容还原成：标题、段落、单独成行的公式、表格（怎么认表格在 pdf-tables.js）。
 (() => {
   const SYMBOL = /[=≤≥≈≠≡∈∑∏∫√×·→←∞∂∇⊕⊗±∼]|\(\d{1,3}[a-z]?\)\s*$/;
   const PROSE = /(?<![A-Za-z])[A-Z]?[a-z]+[,;:]?\s+[A-Z]?[a-z]{2,}(?![A-Za-z(])/g;
@@ -25,7 +25,6 @@
     const sorted = [...line.items].sort((a, b) => a.x - b.x), size = line.size;
     const small = (i) => scripts && i.size < size * 0.85;
     const off = (i) => (i.y + i.h / 2 - line.mid) / size;
-    const inner = (items) => { const l = { items }; measure(l, true); return join(l, true); };
     let out = "", end = null;
     for (let k = 0; k < sorted.length;) {
       const i = sorted[k];
@@ -60,6 +59,9 @@
       .replace(/(\d)\^\{(st|nd|rd|th)\}/g, "$1$2")
       .replace(/\s+/g, " ").trim();
   }
+
+  // 几个字块单独拼成一句，带上下标
+  const inner = (items) => { const l = { items }; measure(l, true); return join(l, true); };
 
   function toLines(items) {
     const lines = [];
@@ -107,9 +109,11 @@
       if (p && (p.page !== l.page || l.mid < p.mid - 4 * l.size)) col++;
       l.col = col;
     });
+    for (const t of pdfTables(lines, inner)) for (const l of lines.slice(t.from, t.to + 1)) l.table = t;
     for (let c = 0; c <= col; c++) {
-      const own = lines.filter((l) => l.col === c), prose = own.filter((l) => pairs(l.raw));
+      const own = lines.filter((l) => l.col === c && !l.table), prose = own.filter((l) => pairs(l.raw));
       const base = prose.length ? prose : own;
+      if (!base.length) continue;
       const left = Math.min(...base.map((l) => l.x)), right = Math.max(...base.map((l) => l.right));
       const size = median(base.map((l) => l.size));
       const steps = base.slice(1).map((l, n) => l.y - base[n].y).filter((d) => d > 0.5 * size);
@@ -137,6 +141,10 @@
     let cur = null;
     lines.forEach((l, n) => {
       const p = lines[n - 1];
+      if (l.table) {
+        if (l.table !== p?.table) blocks.push(cur = { type: "table", ...l.table });
+        return;
+      }
       if (l.math) {
         if (cur?.type !== "formula" || p.page !== l.page) blocks.push(cur = { type: "formula", page: l.page, lines: [] });
         cur.lines.push(l);
@@ -161,6 +169,7 @@
     });
 
     return blocks.map((b) => {
+      if (b.type === "table") return { type: "table", rows: b.rows, cols: b.cols, head: b.head };
       if (b.type === "formula") {
         const x = Math.min(...b.lines.map((l) => l.x)), y = Math.min(...b.lines.map((l) => l.top));
         return { type: "formula", page: b.page, x, y, w: Math.max(...b.lines.map((l) => l.right)) - x, h: Math.max(...b.lines.map((l) => l.bottom)) - y, raw: b.lines.map((l) => l.raw).join(" ") };
@@ -174,7 +183,7 @@
         else text += (text ? " " : "") + t;
       }
       return { type: "text", heading: b.heading, text };
-    }).filter((b, n, all) => b.type === "formula" || (b.text && (all.length === 1 || !/^\d+$/.test(b.text)))); // 页码不要
+    }).filter((b, n, all) => b.type !== "text" || (b.text && (all.length === 1 || !/^\d+$/.test(b.text)))); // 页码不要
   }
 
   // 从选区里取出每个文字块的内容和位置
@@ -218,7 +227,7 @@
     const items = collect(range);
     if (!items?.length) return null;
     return layout(items).map((b) => {
-      if (b.type === "text") return b;
+      if (b.type !== "formula") return b;
       const node = copy(b);
       return node ? { type: "formula", node } : { type: "text", text: b.raw };
     });

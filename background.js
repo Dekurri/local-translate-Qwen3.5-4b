@@ -5,7 +5,8 @@ const OLLAMA = "http://127.0.0.1:11434";
 const MODELS = ["qwen3.5:4b", "qwen3.5:9b", "qwen3.5:2b", "qwen3.5:0.8b", "qwen3:4b-instruct", "qwen3:4b"];
 const KEEP_ALIVE = "30m"; // 多久不用就释放显存
 // 翻译指令和示范例子都在 prompt.json 里，想调整译法改那个文件就行
-const promptReady = fetch(chrome.runtime.getURL("prompt.json")).then((r) => r.json());
+const load = (file) => fetch(chrome.runtime.getURL(file)).then((r) => r.json());
+const promptReady = load("prompt.json"), tablePromptReady = load("prompt-table.json");
 
 // Ollama 默认拒绝浏览器插件的请求。只改本插件自己发出的请求，别的网页不受影响。
 const ruleReady = chrome.declarativeNetRequest.updateSessionRules({
@@ -92,27 +93,63 @@ async function translate(blocks, api, send, signal) {
   }
 
   let before = null; // 带上前一段，让用词前后一致
-  for (const [n, text] of blocks.entries()) {
-    const out = await translateOne(ask, text, before, (m) => send({ ...m, n }));
+  for (const [n, b] of blocks.entries()) {
+    const tell = (m) => send({ ...m, n });
+    if (b.cells) { if (!await translateCells(ask, b.cells, before, tell)) return; continue; }
+    const out = await translateOne(ask, b, before, tell);
     if (!out) return;
-    before = { text, out };
+    before = { text: b, out };
   }
   send({ end: true });
 }
 
+const fill = (ask, t) => ({ ...ask, content: ask.content.replace("{text}", () => t) });
 async function translateOne(chat, text, before, send) {
   const prompt = await promptReady, ask = prompt.at(-1);
-  const fill = (t) => ({ ...ask, content: ask.content.replace("{text}", () => t) });
-  const messages = [...prompt.slice(0, -1), ...(before ? [fill(before.text), { role: "assistant", content: before.out }] : []), fill(text)];
+  const messages = [...prompt.slice(0, -1), ...(before ? [fill(ask, before.text), { role: "assistant", content: before.out }] : []), fill(ask, text)];
   let out;
   try { out = (await chat(messages, (t) => send({ parts: toParts(t.trim(), false) }))).trim(); }
-  catch (e) {
-    if (!(e instanceof Trouble)) throw e;
-    return void send({ error: e.message, setup: e.setup });
-  }
+  catch (e) { return complain(e, send); }
   if (!out) return void send({ error: "模型没有给出译文，再划一次试试。" });
   send({ parts: toParts(out), done: true });
   return out;
+}
+
+function complain(e, send) {
+  if (!(e instanceof Trouble)) throw e;
+  send({ error: e.message, setup: e.setup });
+}
+
+// 表格：行列已经分好了，模型只翻格子里的字。纯数字、缩写不发；译文里的数字和原文对不上，就留原文
+const wordy = (t) => /\p{Ll}{2}|\p{Lu}{5}/u.test(t.replace(/[_^]\{[^{}]*\}/g, "").replace(/\S*(@|:\/\/)\S*/g, "")) && !/\p{Script=Han}/u.test(t);
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+// “某某 et al. (2014) [37]” 自己换成“等人”，交给模型会漏掉人名
+const cited = (t) => { const m = t.match(/^([\p{L}&,.'’ -]+?),? e[tl] al\.?([\s()\[\]\d,;]*)$/u); return m ? (m[1] + " 等人 " + m[2].trim()).trim() : ""; };
+const digits = (t) => (t.normalize("NFKC").match(/\d+/g) || []).sort().join(" ");
+async function translateCells(chat, cells, before, send) {
+  const prompt = await tablePromptReady, ask = prompt.at(-1), text = await promptReady;
+  const asian = cells.some((t) => KANA.test(t));
+  const todo = cells.map((t, k) => ({ t, k })).filter(({ t }) => !cited(t) && (wordy(t) || KANA.test(t) || (asian && /\p{Script=Han}/u.test(t))));
+  send({ cells: cells.map((t) => toParts(cited(t) || t)), done: !todo.length }); // 先把原文摆成表格，再一格格换成译文
+  const about = before ? [fill(text.at(-1), before.text), { role: "assistant", content: before.out }] : []; // 表格标题，帮模型认清领域
+  for (let from = 0; from < todo.length; from += 40) {
+    const some = todo.slice(from, from + 40);
+    const pick = (out, whole) => {
+      const got = {}, lines = out.split("\n");
+      if (!whole) lines.pop(); // 最后一行还没写完
+      for (const line of lines) {
+        const m = line.match(/^\s*(\d+)\s*[.、:：|]\s*(.+)$/), one = m && some[m[1] - 1];
+        if (one && digits(m[2]) === digits(one.t) && m[2].length <= one.t.length * 3 + 20) got[one.k] = toParts(m[2].trim());
+      }
+      return got;
+    };
+    const messages = [...prompt.slice(0, -1), ...about, fill(ask, some.map(({ t }, n) => n + 1 + ". " + t).join("\n"))];
+    let out;
+    try { out = await chat(messages, (t) => send({ cells: pick(t, false) })); }
+    catch (e) { return complain(e, send); }
+    send({ cells: { ...Object.fromEntries(some.map(({ t, k }) => [k, toParts(t)])), ...pick(out, true) }, done: true });
+  }
+  return true;
 }
 
 async function askOllama(model, messages, onText, signal) {

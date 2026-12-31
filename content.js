@@ -27,7 +27,7 @@
       .box::-webkit-scrollbar-thumb{border-radius:3px;background:rgba(128,128,128,.45)}
       .p{margin:0 0 .7em}.p:last-child{margin-bottom:0}
       .h{font-weight:600;font-size:1.08em}
-      .f{margin:.2em 0 .9em}
+      .f{margin:.2em 0 .9em}${wordTables.css}
       math{font-family:"Cambria Math",math;font-size:1.08em}
       .go{all:unset;display:block;margin-top:6px;color:#2f6fbe;cursor:pointer}.go:hover{text-decoration:underline}
       .box.note{color:#6e6e73}
@@ -87,9 +87,14 @@
     return e;
   }
 
-  // 把选中的内容分成块：标题、段落、公式图
+  // 译文里的一段：字、公式、表格
+  function fill(e, parts) {
+    e.append(...parts.map((p) => (typeof p === "string" ? p : p.math ? drawMath(p.math) : wordTables.draw(p.table, (td, c) => fill(td, c.parts)))));
+  }
+
+  // 把选中的内容分成块：标题、段落、公式图、表格
   function split(text, range) {
-    const found = inPdf && globalThis.pdfBlocks?.(range);
+    const found = inPdf ? globalThis.pdfBlocks?.(range) : wordTables.read(range);
     if (found?.length) return found;
     let list = (inPdf ? [tidy(text)] : text.split(/\n\s*\n/)).map((t) => t.trim()).filter(Boolean);
     const per = Math.ceil(list.length / 12); // 太碎的（比如表格）合起来翻，免得一格一格等
@@ -102,12 +107,17 @@
     for (const b of blocks) {
       const d = document.createElement("div");
       if (b.type === "formula") { d.className = "p f"; d.append(b.node); ready.push(d); continue; }
+      if (b.type === "table") {
+        if (!b.words.size) break;
+        ready.push(wordTables.draw(b, (td, c) => fill(td, b.words.get(c.text) || [c.text])));
+        continue;
+      }
       if (!b.parts) break; // 后面的还没翻到
       d.className = b.heading ? "p h" : "p";
-      d.append(...b.parts.map((p) => (typeof p === "string" ? p : drawMath(p.math))));
+      fill(d, b.parts);
       ready.push(d);
     }
-    if (blocks.some((b) => b.parts)) show(ready);
+    if (blocks.some((b) => b.parts || b.words?.size)) show(ready);
   }
 
   function show(content, note) {
@@ -153,6 +163,20 @@
     return words > 2 && words > han;
   }
 
+  // 表格按格子记译文：重复的格子只翻一次，译法也一致
+  const cellKey = (t) => "格子 " + t;
+  function lookUp(b) {
+    if (b.type === "text") b.parts = foreign(b.text) ? cache.get(b.text) : [b.text];
+    if (b.type !== "table") return;
+    const all = [...new Set(b.rows.flat().map((c) => c.text).filter(Boolean))];
+    b.words = new Map(all.filter((t) => cache.has(cellKey(t))).map((t) => [t, cache.get(cellKey(t))]));
+    b.cells = all.filter((t) => !b.words.has(t));
+  }
+  function remember(key, parts) {
+    if (cache.size > 500) cache.delete(cache.keys().next().value);
+    cache.set(key, parts);
+  }
+
   function check() {
     if (!enabled || mouseDown) return;
     const sel = getSelection();
@@ -165,9 +189,9 @@
     range = sel.getRangeAt(0).cloneRange();
     if (text.length > MAX) return show("选得太长了，少选一点（最多 " + MAX + " 个字符）。", true);
     const blocks = split(text, range);
-    for (const b of blocks) if (b.type === "text") b.parts = foreign(b.text) ? cache.get(b.text) : [b.text];
-    const todo = blocks.filter((b) => b.type === "text" && !b.parts);
-    if (!todo.length) return blocks.some((b) => b.type === "text") ? draw(blocks) : show("这是一个公式，没有要翻译的文字。", true);
+    blocks.forEach(lookUp);
+    const todo = blocks.filter((b) => (b.type === "text" ? !b.parts : b.cells?.length));
+    if (!todo.length) return blocks.some((b) => b.type !== "formula") ? draw(blocks) : show("这是一个公式，没有要翻译的文字。", true);
     show("翻译中…", true);
     const started = Date.now();
     let p;
@@ -182,12 +206,12 @@
       if (m.error) return trouble(m);
       if (m.end) { port = null; return p.disconnect(); }
       const b = todo[m.n];
-      b.parts = m.parts;
-      if (m.done) { if (cache.size > 200) cache.delete(cache.keys().next().value); cache.set(b.text, m.parts); }
+      if (m.cells) for (const [k, parts] of Object.entries(m.cells)) { b.words.set(b.cells[k], parts); if (m.done) remember(cellKey(b.cells[k]), parts); }
+      else { b.parts = m.parts; if (m.done) remember(b.text, m.parts); }
       draw(blocks);
     });
     p.onDisconnect.addListener(() => { if (port === p) { port = null; if (!got) show("翻译中断了，再划一次试试。", true); } });
-    p.postMessage({ blocks: todo.map((b) => b.text) });
+    p.postMessage({ blocks: todo.map((b) => (b.type === "table" ? { cells: b.cells } : b.text)) });
   }
 
   addEventListener("mousedown", (e) => { if (e.button === 0) mouseDown = true; }, true);
